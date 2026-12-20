@@ -16,7 +16,6 @@ bool LAG_UNLOCK_FPS=true;
 bool LAG_TEXTURE_LITE=true;
 float POTATO_SCALE=0.75f;
 
-// ===== FIX LAG: hook ham he thong =====
 typedef void (*glViewport_t)(int,int,int,int);
 typedef int (*eglSwapInterval_t)(void*,int);
 typedef void (*glTexParameteri_t)(unsigned,unsigned,int);
@@ -40,12 +39,9 @@ extern "C" void glTexParameteri(unsigned target,unsigned pname,int param){
     if(o_glTexParameteri) o_glTexParameteri(target,pname,param);
 }
 
-// ===== SCAN RAM: Scan / Next / Freeze =====
 struct Result{ uintptr_t addr; };
 static std::vector<Result> results;
-static uintptr_t freeze_addr=0;
-static int freeze_value=0;
-static bool freeze_on=false;
+static uintptr_t freeze_addr=0; static int freeze_value=0; static bool freeze_on=false;
 
 static bool readable(uintptr_t a){
     FILE* f=fopen("/proc/self/maps","r"); if(!f) return false;
@@ -53,8 +49,7 @@ static bool readable(uintptr_t a){
     while(fgets(line,sizeof(line),f)){
         uintptr_t s,e; char perm[8]={0};
         if(sscanf(line,"%lx-%lx %7s",&s,&e,perm)==3 && a>=s && a<e && perm[0]=='r' && perm[1]=='w'){ ok=true; break; }
-    }
-    fclose(f); return ok;
+    } fclose(f); return ok;
 }
 void scan_ram(int value,bool next){
     std::vector<Result> out;
@@ -72,8 +67,7 @@ void scan_ram(int value,bool next){
                 if(*(int*)a==value){ out.push_back({a}); if(out.size()>=5000) break; }
             }
             if(out.size()>=5000) break;
-        }
-        fclose(f);
+        } fclose(f);
     }
     results=out; LOG("Scan %d -> %zu ket qua",value,results.size());
 }
@@ -81,14 +75,12 @@ static void* freeze_thread(void*){
     while(true){
         if(freeze_on && freeze_addr && readable(freeze_addr)) *(int*)freeze_addr=freeze_value;
         usleep(100000);
-    }
-    return nullptr;
+    } return nullptr;
 }
 static void* config_thread(void*){
     while(true){
         FILE* f=fopen("/sdcard/mod_config.txt","r");
-        if(f){
-            char line[128];
+        if(f){ char line[128];
             while(fgets(line,sizeof(line),f)){
                 int v;
                 if(sscanf(line,"potato=%d",&v)==1) LAG_POTATO=v;
@@ -99,12 +91,10 @@ static void* config_thread(void*){
                 else if(sscanf(line,"freeze=%d",&v)==1 && !results.empty()){
                     freeze_addr=results[0].addr; freeze_value=v; freeze_on=true;
                 }
-            }
-            fclose(f); remove("/sdcard/mod_config.txt");
+            } fclose(f); remove("/sdcard/mod_config.txt");
         }
         sleep(2);
-    }
-    return nullptr;
+    } return nullptr;
 }
 __attribute__((constructor)) void init(){
     LOG("libmod loaded");

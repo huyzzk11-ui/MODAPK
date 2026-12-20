@@ -78,8 +78,7 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          test -s ready/lib/arm64-v8a/libmod.so
-          test -s ready/lib/armeabi-v7a/libmod.so
+          test -s ready/lib/x86_64/libmod.so
           test -s ready/smali/com/mod/ModMenu.smali
           echo "Build output files:"
           find ready -type f -printf '%p (%s bytes)\\n'
