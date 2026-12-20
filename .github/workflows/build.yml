@@ -63,7 +63,7 @@ jobs:
             "${CLASS_FILES[@]}"
 
           curl --fail --location --retry 3 \
-            "https://github.com/baksmali/smali/releases/download/v3.0.9/baksmali-3.0.9-fat.jar" \
+            "https://github.com/baksmali/smali/releases/download/3.0.9/baksmali-3.0.9-fat.jar" \
             --output baksmali.jar
 
           java -jar baksmali.jar disassemble \
