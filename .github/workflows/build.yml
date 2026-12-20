@@ -1,0 +1,62 @@
+name: Build libmod.so and ModMenu.smali
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Set up Android SDK
+        uses: android-actions/setup-android@v3
+
+      - name: Install Android SDK components
+        run: sdkmanager "platforms;android-35" "build-tools;35.0.0"
+
+      - name: Set up Android NDK
+        uses: nttld/setup-ndk@v1
+        with:
+          ndk-version: r26d
+
+      - name: Build native libraries
+        run: |
+          "$ANDROID_NDK_HOME/ndk-build" \
+            NDK_PROJECT_PATH=. \
+            APP_BUILD_SCRIPT=jni/Android.mk \
+            NDK_APPLICATION_MK=jni/Application.mk \
+            NDK_OUT=build/obj \
+            NDK_LIBS_OUT=ready/lib
+
+      - name: Compile Java and disassemble to smali
+        run: |
+          mkdir -p build/classes build/dex ready/smali
+          javac -source 8 -target 8 \
+            -bootclasspath "$ANDROID_HOME/platforms/android-35/android.jar" \
+            -d build/classes java/com/mod/ModMenu.java
+          "$ANDROID_HOME/build-tools/35.0.0/d8" \
+            --lib "$ANDROID_HOME/platforms/android-35/android.jar" \
+            --output build/dex build/classes/com/mod/ModMenu.class
+          curl --fail --location --retry 3 \
+            "https://github.com/baksmali/smali/releases/download/v3.0.9/baksmali-3.0.9-fat.jar" \
+            --output build/baksmali.jar
+          java -jar build/baksmali.jar disassemble build/dex/classes.dex --output ready/smali
+
+      - name: Verify outputs
+        run: |
+          test -s ready/lib/arm64-v8a/libmod.so
+          test -s ready/lib/armeabi-v7a/libmod.so
+          test -s ready/smali/com/mod/ModMenu.smali
+          find ready -type f -print
+
+      - name: Upload build artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: mod-ready-to-copy
+          path: ready/
+          if-no-files-found: error
