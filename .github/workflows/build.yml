@@ -50,11 +50,17 @@ jobs:
             -d out/classes \
             java/com/mod/ModMenu.java
 
+          mapfile -d '' CLASS_FILES < <(find out/classes -type f -name '*.class' -print0)
+          if [ "${#CLASS_FILES[@]}" -eq 0 ]; then
+            echo "No compiled .class files found" >&2
+            exit 1
+          fi
+
           "$ANDROID_HOME/build-tools/34.0.0/d8" \
             --min-api 21 \
             --lib "$ANDROID_HOME/platforms/android-34/android.jar" \
             --output out/dex \
-            out/classes
+            "${CLASS_FILES[@]}"
 
           curl --fail --location --retry 3 \
             "https://github.com/baksmali/smali/releases/download/v3.0.9/baksmali-3.0.9-fat.jar" \
