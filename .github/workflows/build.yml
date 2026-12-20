@@ -1,8 +1,5 @@
-name: Build libmod.so and ModMenu.smali
-on:
-  push:
-    branches: [main]
-  workflow_dispatch:
+name: Build libmod.so + ModMenu.smali
+on: [push, workflow_dispatch]
 
 permissions:
   contents: read
@@ -13,48 +10,73 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
+      - name: Set up Java
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+
       - name: Set up Android SDK
         uses: android-actions/setup-android@v3
 
-      - name: Install Android SDK components
-        run: sdkmanager "platforms;android-35" "build-tools;35.0.0"
+      - name: Install Android SDK packages
+        run: |
+          sdkmanager --install "platforms;android-34" "build-tools;34.0.0"
 
       - name: Set up Android NDK
         uses: nttld/setup-ndk@v1
         with:
           ndk-version: r26d
 
-      - name: Build native libraries
+      - name: Build libmod.so
+        shell: bash
         run: |
+          set -euo pipefail
           "$ANDROID_NDK_HOME/ndk-build" \
             NDK_PROJECT_PATH=. \
             APP_BUILD_SCRIPT=jni/Android.mk \
-            NDK_APPLICATION_MK=jni/Application.mk \
-            NDK_OUT=build/obj \
-            NDK_LIBS_OUT=ready/lib
+            NDK_APPLICATION_MK=jni/Application.mk
 
-      - name: Compile Java and disassemble to smali
+      - name: Compile ModMenu.java to dex and smali
+        shell: bash
         run: |
-          mkdir -p build/classes build/dex ready/smali
+          set -euo pipefail
+          mkdir -p out/classes out/dex out/smali ready/smali/com/mod ready/lib
+
           javac -source 8 -target 8 \
-            -bootclasspath "$ANDROID_HOME/platforms/android-35/android.jar" \
-            -d build/classes java/com/mod/ModMenu.java
-          "$ANDROID_HOME/build-tools/35.0.0/d8" \
-            --lib "$ANDROID_HOME/platforms/android-35/android.jar" \
-            --output build/dex build/classes/com/mod/ModMenu.class
+            -classpath "$ANDROID_HOME/platforms/android-34/android.jar" \
+            -d out/classes \
+            java/com/mod/ModMenu.java
+
+          "$ANDROID_HOME/build-tools/34.0.0/d8" \
+            --min-api 21 \
+            --lib "$ANDROID_HOME/platforms/android-34/android.jar" \
+            --output out/dex \
+            out/classes
+
           curl --fail --location --retry 3 \
             "https://github.com/baksmali/smali/releases/download/v3.0.9/baksmali-3.0.9-fat.jar" \
-            --output build/baksmali.jar
-          java -jar build/baksmali.jar disassemble build/dex/classes.dex --output ready/smali
+            --output baksmali.jar
 
-      - name: Verify outputs
+          java -jar baksmali.jar disassemble \
+            --output out/smali \
+            out/dex/classes.dex
+
+          test -s out/smali/com/mod/ModMenu.smali
+          cp -a out/smali/com/mod/. ready/smali/com/mod/
+          cp -a libs/. ready/lib/
+
+      - name: Verify build outputs
+        shell: bash
         run: |
+          set -euo pipefail
           test -s ready/lib/arm64-v8a/libmod.so
           test -s ready/lib/armeabi-v7a/libmod.so
           test -s ready/smali/com/mod/ModMenu.smali
-          find ready -type f -print
+          echo "Build output files:"
+          find ready -type f -printf '%p (%s bytes)\\n'
 
-      - name: Upload build artifacts
+      - name: Upload build artifact
         uses: actions/upload-artifact@v4
         with:
           name: mod-ready-to-copy
